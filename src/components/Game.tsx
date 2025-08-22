@@ -1,17 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, PanResponder, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Modal, PanResponder, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import {
-  BIG_PROJECT,
-  COLORS,
-  DIFFICULTY_MODES,
-  DIFFICULTY_SETTINGS,
-  DifficultyMode,
-  ENEMY_DAMAGE,
-  EnemyKind,
-  GAME,
-  ITEM_HEAL,
-  ItemKind
+    ASSETS,
+    BIG_PROJECT,
+    COLORS,
+    DIFFICULTY_MODES,
+    DIFFICULTY_SETTINGS,
+    DifficultyMode,
+    ENEMY_DAMAGE,
+    EnemyKind,
+    GAME,
+    ITEM_HEAL,
+    ItemKind
 } from '../constants';
 import { circleHit } from '../utils/collisions';
 import { choice, rand } from '../utils/random';
@@ -281,7 +282,19 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
   };
 
   const spawnEnemy = () => {
-    const kind: EnemyKind = choice(['work', 'angryBoss', 'complaint']);
+    // 敵の種類を選択（締め切りは低確率で出現）
+    let kind: EnemyKind;
+    const randomValue = Math.random();
+    
+    if (randomValue < 0.6) {
+      kind = 'work'; // 60%の確率で仕事
+    } else if (randomValue < 0.85) {
+      kind = 'angryBoss'; // 25%の確率で怒った上司
+    } else if (randomValue < 0.95) {
+      kind = 'complaint'; // 10%の確率でクレーム
+    } else {
+      kind = 'shimekiri'; // 5%の確率で締め切り
+    }
     
     // 画面の四方八方から出現
     const spawnSide = choice(['top', 'bottom', 'left', 'right']);
@@ -445,11 +458,57 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
   );
 
   const renderEnemy = (e: Enemy) => {
-    const label = e.kind === 'work' ? '仕事' : e.kind === 'angryBoss' ? '😡' : '💢';
+    // 敵の種類に応じて画像を選択
+    let enemyImage;
+    let backgroundColor;
+    
+    switch (e.kind) {
+      case 'work':
+        // 仕事は背景色なしの青文字の大きめの文字だけ
+        return (
+          <View key={e.id} style={{ 
+            position: 'absolute', 
+            left: e.x - e.r, 
+            top: e.y - e.r, 
+            width: e.r * 2, 
+            height: e.r * 2, 
+            justifyContent: 'center', 
+            alignItems: 'center',
+          }}>
+            <Text style={{ fontSize: 20, fontWeight: 'bold', color: COLORS.work }}>仕事</Text>
+          </View>
+        );
+      case 'angryBoss':
+        enemyImage = ASSETS.shikaru_man;
+        backgroundColor = '#fecaca';
+        break;
+      case 'complaint':
+        enemyImage = ASSETS.claimer;
+        backgroundColor = '#fecaca';
+        break;
+      case 'shimekiri':
+        enemyImage = ASSETS.shimekiri;
+        backgroundColor = '#fecaca';
+        break;
+      default:
+        enemyImage = ASSETS.shikaru_man;
+        backgroundColor = '#fecaca';
+    }
+    
     return (
-      <View key={e.id} style={{ position: 'absolute', left: e.x - e.r, top: e.y - e.r, width: e.r * 2, height: e.r * 2, borderRadius: e.r, backgroundColor: e.kind === 'work' ? '#fca5a5' : '#fecaca', justifyContent: 'center', alignItems: 'center' }}>
-        <Text style={{ fontSize: e.kind === 'work' ? 16 : 20 }}>{label}</Text>
-      </View>
+      <Image 
+        key={e.id}
+        source={enemyImage}
+        style={{ 
+          position: 'absolute', 
+          left: e.x - e.r, 
+          top: e.y - e.r, 
+          width: e.r * 2, 
+          height: e.r * 2,
+          borderRadius: e.r,
+        }}
+        resizeMode="cover"
+      />
     );
   };
 
@@ -459,25 +518,76 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
 
   const renderItem = (it: Item) => {
     let label: string = '';
+    let itemStyle = {};
+    
     switch (it.kind) {
-      case 'vacation': label = '有休'; break;
-      case 'payday': label = '給料日'; break;
-      case 'niceBoss': label = '🧑‍💼✨'; break;
-      case 'bigProject': label = '大規模prj'; break;
+      case 'vacation': 
+        label = '有休'; 
+        break;
+      case 'payday': 
+        label = '給料日'; 
+        break;
+      case 'niceBoss': 
+        label = '🧑‍💼✨'; 
+        break;
+      case 'bigProject': 
+        label = '大規模prj'; 
+        itemStyle = { backgroundColor: COLORS.bigProject, borderWidth: 2, borderColor: '#991b1b' };
+        break;
     }
+    
+    const defaultStyle = { 
+      position: 'absolute', 
+      left: it.x - it.r, 
+      top: it.y - it.r, 
+      paddingHorizontal: 6, 
+      paddingVertical: 4, 
+      borderRadius: 12, 
+      backgroundColor: '#1f2937' 
+    };
+    
     return (
-      <View key={it.id} style={{ position: 'absolute', left: it.x - it.r, top: it.y - it.r, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 12, backgroundColor: '#1f2937' }}>
-        <Text style={{ color: COLORS.item, fontSize: 16 }}>{label}</Text>
+      <View key={it.id} style={[defaultStyle, itemStyle]}>
+        <Text style={{ 
+          color: it.kind === 'bigProject' ? 'white' : COLORS.item, 
+          fontSize: 16,
+          fontWeight: it.kind === 'bigProject' ? 'bold' : 'normal'
+        }}>
+          {label}
+        </Text>
       </View>
     );
+  };
+
+  // 社畜君の画像を選択する関数
+  const getShachikyukunImage = () => {
+    const maxHp = currentSettings.playerHp;
+    const hpPercentage = (hp / maxHp) * 100;
+    
+    if (hp <= 2) {
+      return ASSETS.shachikyukun3;
+    } else if (hpPercentage <= 50) {
+      return ASSETS.shachikyukun2;
+    } else {
+      return ASSETS.shachikyukun1;
+    }
   };
 
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
       <View style={worldStyle} {...pan.panHandlers}>
-        <View style={{ position: 'absolute', left: player.current.x - player.current.r, top: player.current.y - player.current.r, width: player.current.r * 2, height: player.current.r * 2, borderRadius: player.current.r, backgroundColor: COLORS.player, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: '#0b1020', fontWeight: '700', fontSize: 18 }}>社</Text>
-        </View>
+        <Image 
+          source={getShachikyukunImage()}
+          style={{ 
+            position: 'absolute', 
+            left: player.current.x - player.current.r, 
+            top: player.current.y - player.current.r, 
+            width: player.current.r * 2, 
+            height: player.current.r * 2,
+            borderRadius: player.current.r,
+          }}
+          resizeMode="cover"
+        />
 
         {bullets.current.map(renderBullet)}
         {enemies.current.map(renderEnemy)}
@@ -492,7 +602,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
 
         {Date.now() < surgeUntil && (
           <View style={{ position: 'absolute', bottom: 10, left: 0, right: 0, alignItems: 'center' }}>
-            <Text style={{ color: COLORS.warn, fontWeight: '700' }}>大規模prj進行中：敵が増えています！</Text>
+            <Text style={{ color: COLORS.bigProject, fontWeight: '700', fontSize: 16 }}>大規模prj進行中：敵が増えています！</Text>
           </View>
         )}
         {powerUp && Date.now() >= surgeUntil && (

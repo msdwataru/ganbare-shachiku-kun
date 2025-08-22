@@ -8,7 +8,7 @@ export const GAME = {
   BULLET_RADIUS: 6, // 4から6に拡大
   ENEMY_MIN_SPEED: 160, // 60から80に増加
   ENEMY_MAX_SPEED: 300, // 120から140に増加
-  ENEMY_RADIUS: 30, // 18から22に拡大
+  ENEMY_RADIUS: 40, // 18から22に拡大
   ITEM_RADIUS: 30, // 16から20に拡大
   AUTOFIRE_MS: 600, // 300から200に短縮（弾の発射間隔を短く）
   ENEMY_SPAWN_EASING_MS: 120000,
@@ -40,8 +40,8 @@ export const DIFFICULTY_SETTINGS = {
     // 時間経過による増加設定（秒単位）
     spawnIncreasePerMinute: 0.48, // 1分ごとに出現頻度48%増加（1秒ごとに0.8%増加）
     speedIncreasePerMinute: 0.18, // 1分ごとに移動速度18%増加（1秒ごとに0.3%増加）
-    maxSpawnMultiplier: 1.8, // 最大出現頻度1.8倍
-    maxSpeedMultiplier: 1.3, // 最大移動速度1.3倍
+    maxSpawnMultiplier: 5, // 最大出現頻度3倍
+    maxSpeedMultiplier: 4, // 最大移動速度2倍
   },
   [DIFFICULTY_MODES.BLACK_COMPANY]: {
     name: 'ブラック企業モード',
@@ -58,8 +58,8 @@ export const DIFFICULTY_SETTINGS = {
     // 時間経過による増加設定（秒単位、ブラック企業はより激しく増加）
     spawnIncreasePerMinute: 1.5, // 1分ごとに出現頻度150%増加（1秒ごとに2.5%増加）
     speedIncreasePerMinute: 0.72, // 1分ごとに移動速度72%増加（1秒ごとに1.2%増加）
-    maxSpawnMultiplier: 3.5, // 最大出現頻度3.5倍
-    maxSpeedMultiplier: 2.2, // 最大移動速度2.2倍
+    maxSpawnMultiplier: 10, // 最大出現頻度3.5倍
+    maxSpeedMultiplier: 4, // 最大移動速度2.2倍
   },
 };
 
@@ -78,6 +78,9 @@ export const COLORS = {
   barBg: '#1f2937',
   bar: '#34d399',
   warn: '#fbbf24',
+  // 新しい色を追加
+  work: '#FFFFFF',
+  bigProject: '#dc2626', // 赤っぽい色
 };
 
 export const PHRASES = {
@@ -104,18 +107,34 @@ export const PHRASES = {
 };
 
 export const ASSETS = {
-  angryBoss: null as any,
-  complaint: null as any,
+  angryBoss: require('../assets/images/shikaru_man.png'),
+  complaint: require('../assets/images/claimer.png'),
   niceBoss: null as any,
+  // 社畜君の画像パスを追加
+  shachikyukun1: require('../assets/images/shachikyukun.png'),
+  shachikyukun2: require('../assets/images/shachikyukun2.png'),
+  shachikyukun3: require('../assets/images/shachikyukun3.png'),
+  // 敵の画像パスを追加
+  shikaru_man: require('../assets/images/shikaru_man.png'),
+  claimer: require('../assets/images/claimer.png'),
+  shimekiri: require('../assets/images/shimekiri.png'),
 };
 
-export type EnemyKind = 'work' | 'angryBoss' | 'complaint';
+// 社畜君の画像切り替え条件を定義
+export const SHACHIKYUKUN_IMAGES = {
+  NORMAL: 'shachikyukun1',    // HP > 50%
+  DAMAGED: 'shachikyukun2',   // HP <= 50%
+  CRITICAL: 'shachikyukun3',  // HP <= 2
+} as const;
+
+export type EnemyKind = 'work' | 'angryBoss' | 'complaint' | 'shimekiri';
 export type ItemKind = 'vacation' | 'niceBoss' | 'payday' | 'bigProject';
 
 export const ENEMY_DAMAGE: Record<EnemyKind, number> = {
   work: 1,
-  angryBoss: 3,
-  complaint: 3,
+  angryBoss: 2,
+  complaint: 2,
+  shimekiri: 2, // 締め切りは最もダメージが大きい
 };
 
 export const ITEM_HEAL: Record<Extract<ItemKind, 'vacation' | 'niceBoss' | 'payday'>, number> = {
