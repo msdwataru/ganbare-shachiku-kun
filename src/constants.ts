@@ -2,16 +2,65 @@ export const GAME = {
   TICK_MS: 16,
   WORLD_WIDTH: 360,
   WORLD_HEIGHT: 640,
-  PLAYER_RADIUS: 18,
-  PLAYER_SPEED: 420,
-  BULLET_SPEED: 360,
-  BULLET_RADIUS: 4,
-  ENEMY_MIN_SPEED: 60,
-  ENEMY_MAX_SPEED: 120,
-  ENEMY_RADIUS: 16,
-  ITEM_RADIUS: 14,
-  AUTOFIRE_MS: 300,
+  PLAYER_RADIUS: 40, // 20から26に拡大
+  PLAYER_SPEED: 420, // 420に微調整
+  BULLET_SPEED: 280, // 360から280に減少（弾速を下げる）
+  BULLET_RADIUS: 6, // 4から6に拡大
+  ENEMY_MIN_SPEED: 160, // 60から80に増加
+  ENEMY_MAX_SPEED: 300, // 120から140に増加
+  ENEMY_RADIUS: 30, // 18から22に拡大
+  ITEM_RADIUS: 30, // 16から20に拡大
+  AUTOFIRE_MS: 600, // 300から200に短縮（弾の発射間隔を短く）
   ENEMY_SPAWN_EASING_MS: 120000,
+  // 社畜君の初期位置（画面中央）
+  PLAYER_INITIAL_X: 180, // WORLD_WIDTH / 2
+  PLAYER_INITIAL_Y: 320, // WORLD_HEIGHT / 2
+};
+
+export const DIFFICULTY_MODES = {
+  WHITE_COMPANY: 'whiteCompany', // ホワイト企業モード（イージー）
+  BLACK_COMPANY: 'blackCompany', // ブラック企業モード（ハード）
+} as const;
+
+export type DifficultyMode = typeof DIFFICULTY_MODES[keyof typeof DIFFICULTY_MODES];
+
+export const DIFFICULTY_SETTINGS = {
+  [DIFFICULTY_MODES.WHITE_COMPANY]: {
+    name: 'ホワイト企業モード',
+    description: '初心者向け・リラックスプレイ',
+    enemySpawnMultiplier: 0.9, // 0.7から0.9に増加（出現頻度90%）
+    enemySpeedMultiplier: 0.9, // 0.8から0.9に増加（移動速度90%）
+    enemyAngleRange: 20, // 20から25に増加（角度範囲±25度）
+    itemSpawnMultiplier: 1.2, // 1.5から1.2に減少（アイテム出現確率1.2倍）
+    itemHealMultiplier: 1.0, // 1.2から1.0に減少（回復量1.0倍）
+    playerHp: 10, // 12から10に減少（HP最大10）
+    autofireMultiplier: 1.0, // 0.9から1.0に増加（弾発射間隔100%）
+    bigProjectSurgeSeconds: 5, // 6から5に減少（サージ時間5秒）
+    bulletBuffMultiplier: 1.0, // 1.2から1.0に減少（弾強化効果1.0倍）
+    // 時間経過による増加設定（秒単位）
+    spawnIncreasePerMinute: 0.48, // 1分ごとに出現頻度48%増加（1秒ごとに0.8%増加）
+    speedIncreasePerMinute: 0.18, // 1分ごとに移動速度18%増加（1秒ごとに0.3%増加）
+    maxSpawnMultiplier: 1.8, // 最大出現頻度1.8倍
+    maxSpeedMultiplier: 1.3, // 最大移動速度1.3倍
+  },
+  [DIFFICULTY_MODES.BLACK_COMPANY]: {
+    name: 'ブラック企業モード',
+    description: '上級者向け・挑戦的',
+    enemySpawnMultiplier: 2.5, // 2.0から2.5に増加（出現頻度2.5倍）
+    enemySpeedMultiplier: 1.5, // 1.3から1.5に増加（移動速度1.5倍）
+    enemyAngleRange: 20, // 45から50に増加（角度範囲±50度）
+    itemSpawnMultiplier: 0.5, // 0.6から0.5に減少（アイテム出現確率50%）
+    itemHealMultiplier: 0.7, // 0.8から0.7に減少（回復量70%）
+    playerHp: 8, // 10から8に減少（HP最大8）
+    autofireMultiplier: 1.3, // 1.2から1.3に増加（弾発射間隔130%）
+    bigProjectSurgeSeconds: 15, // 12から15に増加（サージ時間15秒）
+    bulletBuffMultiplier: 0.7, // 0.8から0.7に減少（弾強化効果70%）
+    // 時間経過による増加設定（秒単位、ブラック企業はより激しく増加）
+    spawnIncreasePerMinute: 1.5, // 1分ごとに出現頻度150%増加（1秒ごとに2.5%増加）
+    speedIncreasePerMinute: 0.72, // 1分ごとに移動速度72%増加（1秒ごとに1.2%増加）
+    maxSpawnMultiplier: 3.5, // 最大出現頻度3.5倍
+    maxSpeedMultiplier: 2.2, // 最大移動速度2.2倍
+  },
 };
 
 export const HP = {

@@ -1,14 +1,17 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Text, useWindowDimensions, View } from 'react-native';
+import { Modal, PanResponder, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import {
   BIG_PROJECT,
   COLORS,
+  DIFFICULTY_MODES,
+  DIFFICULTY_SETTINGS,
+  DifficultyMode,
   ENEMY_DAMAGE,
   EnemyKind,
   GAME,
-  HP,
   ITEM_HEAL,
-  ItemKind,
+  ItemKind
 } from '../constants';
 import { circleHit } from '../utils/collisions';
 import { choice, rand } from '../utils/random';
@@ -20,32 +23,125 @@ interface Enemy extends EntityBase { kind: EnemyKind; dmg: number; }
 interface Bullet extends EntityBase { power: number; }
 interface Item extends EntityBase { kind: ItemKind; ttl?: number }
 
+interface GameProps {
+  initialDifficulty: DifficultyMode;
+  onGameOver: (survivalTime: number) => void;
+  onBackToHome: () => void;
+}
+
 let NEXT_ID = 1;
 const newId = () => NEXT_ID++;
 
-export default function Game() {
+const STORAGE_KEY_DIFFICULTY = 'game_difficulty_mode';
+
+export default function Game({ initialDifficulty, onGameOver, onBackToHome }: GameProps) {
   const { width, height } = useWindowDimensions();
   const scale = Math.min(width / GAME.WORLD_WIDTH, height / GAME.WORLD_HEIGHT);
   const worldW = GAME.WORLD_WIDTH;
   const worldH = GAME.WORLD_HEIGHT;
 
-  const [hp, setHp] = useState(HP.MAX);
+  const [difficultyMode, setDifficultyMode] = useState<DifficultyMode>(initialDifficulty);
+  const [showDifficultySelect, setShowDifficultySelect] = useState(false);
+  const [hp, setHp] = useState(0); // 初期化時に設定
   const [time, setTime] = useState(0);
   const [gameOver, setGameOver] = useState(false);
   const [powerUp, setPowerUp] = useState(false);
   const [surgeUntil, setSurgeUntil] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
 
-  const player = useRef({ x: 60, y: worldH / 2, r: GAME.PLAYER_RADIUS });
+  const player = useRef({ x: GAME.PLAYER_INITIAL_X, y: GAME.PLAYER_INITIAL_Y, r: GAME.PLAYER_RADIUS });
   const enemies = useRef<Enemy[]>([]);
   const bullets = useRef<Bullet[]>([]);
   const items = useRef<Item[]>([]);
   const lastFire = useRef(0);
   const lastSpawn = useRef(0);
 
+  // 現在の難易度設定を取得
+  const currentSettings = useMemo(() => {
+    return DIFFICULTY_SETTINGS[difficultyMode];
+  }, [difficultyMode]);
+
+  // 時間経過による増加率を計算
+  const getTimeBasedMultipliers = () => {
+    if (!startAtRef.current) return { spawnMultiplier: 1, speedMultiplier: 1 };
+    
+    const elapsedSeconds = (Date.now() - startAtRef.current) / 1000;
+    const currentSettings = DIFFICULTY_SETTINGS[difficultyMode];
+    
+    // 秒単位で増加率を計算（より細かく制御）
+    const spawnIncreasePerSecond = currentSettings.spawnIncreasePerMinute / 60; // 分→秒に変換
+    const speedIncreasePerSecond = currentSettings.speedIncreasePerMinute / 60; // 分→秒に変換
+    
+    // 経過秒数に基づいて増加率を計算
+    const spawnMultiplier = Math.min(
+      1 + (elapsedSeconds * spawnIncreasePerSecond),
+      currentSettings.maxSpawnMultiplier
+    );
+    
+    const speedMultiplier = Math.min(
+      1 + (elapsedSeconds * speedIncreasePerSecond),
+      currentSettings.maxSpeedMultiplier
+    );
+    
+    return { spawnMultiplier, speedMultiplier };
+  };
+
+  // 初期化時にHPを設定
+  useEffect(() => {
+    setHp(currentSettings.playerHp);
+  }, [currentSettings.playerHp]);
+
+  // 難易度設定を読み込み
+  useEffect(() => {
+    loadDifficultyMode();
+  }, []); // マウント時のみ実行
+
+  // initialDifficultyが変更された時の処理
+  useEffect(() => {
+    if (initialDifficulty !== difficultyMode) {
+      setDifficultyMode(initialDifficulty);
+    }
+  }, [initialDifficulty, difficultyMode]);
+
+  const loadDifficultyMode = async () => {
+    try {
+      const saved = await AsyncStorage.getItem(STORAGE_KEY_DIFFICULTY);
+      if (saved && Object.values(DIFFICULTY_MODES).includes(saved as DifficultyMode)) {
+        const savedMode = saved as DifficultyMode;
+        // 保存された難易度を優先して設定
+        setDifficultyMode(savedMode);
+      }
+    } catch (error) {
+      console.log('難易度設定の読み込みに失敗しました:', error);
+    }
+  };
+
+  // 難易度設定を保存
+  const saveDifficultyMode = async (mode: DifficultyMode) => {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY_DIFFICULTY, mode);
+    } catch (error) {
+      console.log('難易度設定の保存に失敗しました:', error);
+    }
+  };
+
+  // 難易度変更時の処理
+  const changeDifficulty = (mode: DifficultyMode) => {
+    setDifficultyMode(mode);
+    saveDifficultyMode(mode);
+    setShowDifficultySelect(false);
+    setIsPaused(false);
+    // 少し遅延させてからリスタートを実行（state更新を確実にするため）
+    setTimeout(() => {
+      restart();
+    }, 100);
+  };
+
   const pan = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: () => true,
       onPanResponderMove: (_, g) => {
+        if (isPaused) return;
         player.current.x = Math.max(0 + player.current.r, Math.min(worldW - player.current.r, g.moveX / scale));
         player.current.y = Math.max(0 + player.current.r, Math.min(worldH - player.current.r, g.moveY / scale));
       },
@@ -53,18 +149,21 @@ export default function Game() {
   ).current;
 
   const restart = useCallback(() => {
-    setHp(HP.MAX);
+    const currentSettings = DIFFICULTY_SETTINGS[difficultyMode]; // 現在の難易度設定を取得
+    setHp(currentSettings.playerHp);
     setTime(0);
     setGameOver(false);
     setPowerUp(false);
     setSurgeUntil(0);
+    setIsPaused(false);
     enemies.current = [];
     bullets.current = [];
     items.current = [];
-    player.current = { x: 60, y: worldH / 2, r: GAME.PLAYER_RADIUS };
+    player.current = { x: GAME.PLAYER_INITIAL_X, y: GAME.PLAYER_INITIAL_Y, r: GAME.PLAYER_RADIUS };
     lastFire.current = 0;
     lastSpawn.current = 0;
-  }, [worldH]);
+    startAtRef.current = Date.now(); // 開始時間もリセット
+  }, [difficultyMode, worldH]); // currentSettings.playerHpの代わりにdifficultyModeを使用
 
   const startAtRef = useRef<number | null>(Date.now());
 
@@ -73,7 +172,7 @@ export default function Game() {
     let prev = Date.now();
 
     const loop = () => {
-      if (!mounted) return;
+      if (!mounted || isPaused) return;
       const now = Date.now();
       const dt = (now - prev) / 1000;
       prev = now;
@@ -81,32 +180,80 @@ export default function Game() {
       if (!gameOver) {
         setTime((t) => t + dt);
 
-        if (now - lastFire.current >= GAME.AUTOFIRE_MS) {
+        if (now - lastFire.current >= GAME.AUTOFIRE_MS * currentSettings.autofireMultiplier) {
           lastFire.current = now;
-          const base: Bullet = {
-            id: newId(),
-            x: player.current.x + player.current.r + 2,
-            y: player.current.y,
-            vx: (GAME.BULLET_SPEED + (powerUp ? BIG_PROJECT.buff.bulletSpeedUp : 0)),
-            vy: 0,
-            r: GAME.BULLET_RADIUS,
-            power: powerUp ? 2 : 1,
-          };
-          bullets.current.push(base);
+          
+          // 4方向に弾を発射
+          const directions = [
+            { vx: 0, vy: -GAME.BULLET_SPEED }, // 上
+            { vx: 0, vy: GAME.BULLET_SPEED },  // 下
+            { vx: -GAME.BULLET_SPEED, vy: 0 }, // 左
+            { vx: GAME.BULLET_SPEED, vy: 0 },  // 右
+          ];
+          
+          directions.forEach((dir, index) => {
+            const bullet: Bullet = {
+              id: newId(),
+              x: player.current.x,
+              y: player.current.y,
+              vx: dir.vx + (powerUp ? BIG_PROJECT.buff.bulletSpeedUp : 0),
+              vy: dir.vy + (powerUp ? BIG_PROJECT.buff.bulletSpeedUp : 0),
+              r: GAME.BULLET_RADIUS,
+              power: powerUp ? 2 : 1,
+            };
+            bullets.current.push(bullet);
+          });
+          
+          // パワーアップ時のスプレッド弾（斜め方向）
           if (powerUp && BIG_PROJECT.buff.spread) {
-            bullets.current.push({ ...base, id: newId(), vy: -120 });
-            bullets.current.push({ ...base, id: newId(), vy: 120 });
+            const diagonalDirections = [
+              { vx: -GAME.BULLET_SPEED, vy: -GAME.BULLET_SPEED }, // 左上
+              { vx: GAME.BULLET_SPEED, vy: -GAME.BULLET_SPEED },  // 右上
+              { vx: -GAME.BULLET_SPEED, vy: GAME.BULLET_SPEED },  // 左下
+              { vx: GAME.BULLET_SPEED, vy: GAME.BULLET_SPEED },   // 右下
+            ];
+            
+            diagonalDirections.forEach((dir) => {
+              bullets.current.push({
+                id: newId(),
+                x: player.current.x,
+                y: player.current.y,
+                vx: dir.vx + BIG_PROJECT.buff.bulletSpeedUp,
+                vy: dir.vy + BIG_PROJECT.buff.bulletSpeedUp,
+                r: GAME.BULLET_RADIUS,
+                power: 2,
+              });
+            });
           }
         }
 
+        const elapsedMinutes = startAtRef.current ? (Date.now() - startAtRef.current) / (1000 * 60) : 0;
         const ease = Math.min(1, (now - (startAtRef.current || now)) / GAME.ENEMY_SPAWN_EASING_MS);
-        const baseSpawnMs = 900;
-        const minSpawnMs = 220;
-        const surge = now < surgeUntil ? 0.4 : 1;
+        const baseSpawnMs = 1500 /currentSettings.enemySpawnMultiplier;
+        const minSpawnMs = 400 / currentSettings.enemySpawnMultiplier;
+        const surge = now < surgeUntil ? 0.6 : 1;
         const spawnMs = (baseSpawnMs - (baseSpawnMs - minSpawnMs) * ease) * surge;
+        // 敵の出現
         if (now - lastSpawn.current >= spawnMs) {
           lastSpawn.current = now;
-          spawnEnemy();
+          const { spawnMultiplier } = getTimeBasedMultipliers();
+          
+          // 時間経過による出現頻度の増加を適用（出現間隔を短縮）
+          const timeBasedSpawnMs = Math.max(spawnMs / spawnMultiplier, 10); // 最小100ms
+          
+          // 次の出現間隔を短縮
+          lastSpawn.current = now + timeBasedSpawnMs - spawnMs;
+          
+          // 出現確率を時間経過で調整（時間が経つほど確実に出現）
+          const baseSpawnChance = 0.7;
+          const timeBonus = Math.min(elapsedMinutes * 0.1, 0.3); // 最大30%のボーナス
+          const finalSpawnChance = Math.min(baseSpawnChance + timeBonus, 0.95);
+          
+          if (Math.random() < finalSpawnChance) {
+            spawnEnemy();
+          }
+          
+          // アイテムの出現
           maybeSpawnItem();
         }
 
@@ -116,6 +263,7 @@ export default function Game() {
 
         if (hp <= 0) {
           setGameOver(true);
+          // onGameOverは即座に呼ばず、GameOverコンポーネントでユーザーのアクション後に呼ぶ
         }
       }
 
@@ -124,7 +272,7 @@ export default function Game() {
 
     requestAnimationFrame(loop);
     return () => { mounted = false; };
-  }, [gameOver, hp, powerUp, surgeUntil]);
+  }, [gameOver, hp, powerUp, surgeUntil, isPaused, currentSettings, time, onGameOver]);
 
   const stepEntities = (dt: number) => {
     bullets.current.forEach((b) => { b.x += b.vx * dt; b.y += b.vy * dt; });
@@ -134,14 +282,48 @@ export default function Game() {
 
   const spawnEnemy = () => {
     const kind: EnemyKind = choice(['work', 'angryBoss', 'complaint']);
-    const y = rand(20, worldH - 20);
-    const speed = -rand(GAME.ENEMY_MIN_SPEED, GAME.ENEMY_MAX_SPEED);
+    
+    // 画面の四方八方から出現
+    const spawnSide = choice(['top', 'bottom', 'left', 'right']);
+    let x = 0, y = 0, vx = 0, vy = 0;
+    
+    const { speedMultiplier } = getTimeBasedMultipliers();
+    const speed = rand(GAME.ENEMY_MIN_SPEED, GAME.ENEMY_MAX_SPEED) * speedMultiplier;
+    const angle = (rand(-currentSettings.enemyAngleRange, currentSettings.enemyAngleRange) * Math.PI) / 180;
+    
+    switch (spawnSide) {
+      case 'top': // 上から
+        x = rand(20, worldW - 20);
+        y = -GAME.ENEMY_RADIUS;
+        vx = Math.sin(angle) * speed;
+        vy = Math.cos(angle) * speed;
+        break;
+      case 'bottom': // 下から
+        x = rand(20, worldW - 20);
+        y = worldH + GAME.ENEMY_RADIUS;
+        vx = Math.sin(angle) * speed;
+        vy = -Math.cos(angle) * speed;
+        break;
+      case 'left': // 左から
+        x = -GAME.ENEMY_RADIUS;
+        y = rand(20, worldH - 20);
+        vx = Math.cos(angle) * speed;
+        vy = Math.sin(angle) * speed;
+        break;
+      case 'right': // 右から
+        x = worldW + GAME.ENEMY_RADIUS;
+        y = rand(20, worldH - 20);
+        vx = -Math.cos(angle) * speed;
+        vy = Math.sin(angle) * speed;
+        break;
+    }
+    
     enemies.current.push({
       id: newId(),
-      x: worldW + 24,
+      x,
       y,
-      vx: speed,
-      vy: 0,
+      vx,
+      vy,
       r: GAME.ENEMY_RADIUS,
       kind,
       dmg: ENEMY_DAMAGE[kind],
@@ -149,14 +331,49 @@ export default function Game() {
   };
 
   const maybeSpawnItem = () => {
-    const p = (Date.now() < surgeUntil ? 0.18 : 0.12);
+    const baseProb = (Date.now() < surgeUntil ? 0.12 : 0.08);
+    const p = baseProb * currentSettings.itemSpawnMultiplier;
     if (Math.random() > p) return;
+    
     const kindPool: ItemKind[] = ['vacation', 'niceBoss', 'payday', 'bigProject'];
     const kind = choice(kindPool);
-    const y = rand(40, worldH - 40);
-    const vx = -rand(40, 70);
-    const item: Item = { id: newId(), x: worldW + 20, y, vx, vy: 0, r: GAME.ITEM_RADIUS, kind };
-    if (kind === 'bigProject') item.ttl = 7;
+    
+    // 画面の四方八方から出現
+    const spawnSide = choice(['top', 'bottom', 'left', 'right']);
+    let x = 0, y = 0, vx = 0, vy = 0;
+    
+    const speed = rand(40, 70);
+    const angle = (rand(-currentSettings.enemyAngleRange, currentSettings.enemyAngleRange) * Math.PI) / 180;
+    
+    switch (spawnSide) {
+      case 'top': // 上から
+        x = rand(20, worldW - 20);
+        y = -GAME.ITEM_RADIUS;
+        vx = Math.sin(angle) * speed;
+        vy = Math.cos(angle) * speed;
+        break;
+      case 'bottom': // 下から
+        x = rand(20, worldW - 20);
+        y = worldH + GAME.ITEM_RADIUS;
+        vx = Math.sin(angle) * speed;
+        vy = -Math.cos(angle) * speed;
+        break;
+      case 'left': // 左から
+        x = -GAME.ITEM_RADIUS;
+        y = rand(20, worldH - 20);
+        vx = Math.cos(angle) * speed;
+        vy = Math.sin(angle) * speed;
+        break;
+      case 'right': // 右から
+        x = worldW + GAME.ITEM_RADIUS;
+        y = rand(20, worldH - 20);
+        vx = -Math.cos(angle) * speed;
+        vy = Math.sin(angle) * speed;
+        break;
+    }
+    
+    const item: Item = { id: newId(), x, y, vx, vy, r: GAME.ITEM_RADIUS, kind };
+    if (kind === 'bigProject') item.ttl = currentSettings.bigProjectSurgeSeconds;
     items.current.push(item);
   };
 
@@ -172,11 +389,18 @@ export default function Game() {
       if (circleHit(player.current.x, player.current.y, player.current.r, it.x, it.y, it.r)) {
         if (it.kind === 'bigProject') {
           const now = Date.now();
-          setSurgeUntil(now + BIG_PROJECT.surgeSeconds * 1000);
-          setTimeout(() => setPowerUp(true), BIG_PROJECT.surgeSeconds * 1000);
+          const surgeSeconds = currentSettings.bigProjectSurgeSeconds;
+          setSurgeUntil(now + surgeSeconds * 1000);
+          setTimeout(() => setPowerUp(true), surgeSeconds * 1000);
+          
+          // ブラック企業モードではデバフ効果
+          if (difficultyMode === DIFFICULTY_MODES.BLACK_COMPANY) {
+            setHp((h) => Math.max(0, h - 2));
+          }
         } else {
-          const heal = ITEM_HEAL[it.kind as 'vacation' | 'niceBoss' | 'payday'] || 0;
-          setHp((h) => Math.min(HP.MAX, h + heal));
+          const baseHeal = ITEM_HEAL[it.kind as 'vacation' | 'niceBoss' | 'payday'] || 0;
+          const heal = Math.round(baseHeal * currentSettings.itemHealMultiplier);
+          setHp((h) => Math.min(currentSettings.playerHp, h + heal));
         }
         it.x = -9999;
       }
@@ -193,9 +417,9 @@ export default function Game() {
   };
 
   const cleanup = () => {
-    enemies.current = enemies.current.filter((e) => e.x > -40 && e.y > -40 && e.y < worldH + 40);
-    bullets.current = bullets.current.filter((b) => b.x < worldW + 40 && b.y > -40 && b.y < worldH + 40);
-    items.current = items.current.filter((it) => (it.ttl == null || it.ttl > 0) && it.x > -40);
+    enemies.current = enemies.current.filter((e) => e.x > -40 && e.x < worldW + 40 && e.y < worldH + 40);
+    bullets.current = bullets.current.filter((b) => b.x > -40 && b.x < worldW + 40 && b.y > -40);
+    items.current = items.current.filter((it) => (it.ttl == null || it.ttl > 0) && it.x > -40 && it.x < worldW + 40 && it.y < worldH + 40);
   };
 
   const [, force] = useState(0);
@@ -224,7 +448,7 @@ export default function Game() {
     const label = e.kind === 'work' ? '仕事' : e.kind === 'angryBoss' ? '😡' : '💢';
     return (
       <View key={e.id} style={{ position: 'absolute', left: e.x - e.r, top: e.y - e.r, width: e.r * 2, height: e.r * 2, borderRadius: e.r, backgroundColor: e.kind === 'work' ? '#fca5a5' : '#fecaca', justifyContent: 'center', alignItems: 'center' }}>
-        <Text style={{ fontSize: e.kind === 'work' ? 12 : 16 }}>{label}</Text>
+        <Text style={{ fontSize: e.kind === 'work' ? 16 : 20 }}>{label}</Text>
       </View>
     );
   };
@@ -243,7 +467,7 @@ export default function Game() {
     }
     return (
       <View key={it.id} style={{ position: 'absolute', left: it.x - it.r, top: it.y - it.r, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 12, backgroundColor: '#1f2937' }}>
-        <Text style={{ color: COLORS.item, fontSize: 12 }}>{label}</Text>
+        <Text style={{ color: COLORS.item, fontSize: 16 }}>{label}</Text>
       </View>
     );
   };
@@ -252,13 +476,19 @@ export default function Game() {
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
       <View style={worldStyle} {...pan.panHandlers}>
         <View style={{ position: 'absolute', left: player.current.x - player.current.r, top: player.current.y - player.current.r, width: player.current.r * 2, height: player.current.r * 2, borderRadius: player.current.r, backgroundColor: COLORS.player, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: '#0b1020', fontWeight: '700', fontSize: 12 }}>社</Text>
+          <Text style={{ color: '#0b1020', fontWeight: '700', fontSize: 18 }}>社</Text>
         </View>
 
         {bullets.current.map(renderBullet)}
         {enemies.current.map(renderEnemy)}
         {items.current.map(renderItem)}
-        <HUD hp={hp} time={time} lowHpHint={hp / HP.MAX <= 0.5} />
+        <HUD 
+          hp={hp} 
+          maxHp={currentSettings.playerHp} 
+          time={time} 
+          difficulty={difficultyMode}
+          timeMultipliers={getTimeBasedMultipliers()}
+        />
 
         {Date.now() < surgeUntil && (
           <View style={{ position: 'absolute', bottom: 10, left: 0, right: 0, alignItems: 'center' }}>
@@ -270,10 +500,136 @@ export default function Game() {
             <Text style={{ color: '#60a5fa', fontWeight: '700' }}>プロジェクト完了：弾が強化されました！</Text>
           </View>
         )}
+
+        {/* 難易度表示 */}
+        <View style={{ position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.7)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+          <Text style={{ color: 'white', fontSize: 12, fontWeight: '600' }}>{currentSettings.name}</Text>
+        </View>
+
+        {/* 一時停止ボタン */}
+        <Pressable
+          onPress={() => setIsPaused(!isPaused)}
+          style={{
+            position: 'absolute',
+            top: 10,
+            left: 10,
+            backgroundColor: 'rgba(0,0,0,0.7)',
+            paddingHorizontal: 8,
+            paddingVertical: 4,
+            borderRadius: 8,
+          }}
+        >
+          <Text style={{ color: 'white', fontSize: 12, fontWeight: '600' }}>
+            {isPaused ? '再開' : '一時停止'}
+          </Text>
+        </Pressable>
+
+        {/* 難易度変更ボタン */}
+        <Pressable
+          onPress={() => setShowDifficultySelect(true)}
+          style={{
+            position: 'absolute',
+            top: 40,
+            left: 10,
+            backgroundColor: 'rgba(0,0,0,0.7)',
+            paddingHorizontal: 8,
+            paddingVertical: 4,
+            borderRadius: 8,
+          }}
+        >
+          <Text style={{ color: 'white', fontSize: 12, fontWeight: '600' }}>難易度変更</Text>
+        </Pressable>
+
+        {/* ホームに戻るボタン */}
+        <Pressable
+          onPress={onBackToHome}
+          style={{
+            position: 'absolute',
+            top: 70,
+            left: 10,
+            backgroundColor: 'rgba(0,0,0,0.7)',
+            paddingHorizontal: 8,
+            paddingVertical: 4,
+            borderRadius: 8,
+          }}
+        >
+          <Text style={{ color: 'white', fontSize: 12, fontWeight: '600' }}>ホームに戻る</Text>
+        </Pressable>
       </View>
 
-      {gameOver && <GameOver onRestart={restart} />}
+      {gameOver && <GameOver onRestart={restart} onBackToHome={onBackToHome} time={time} onGameOver={onGameOver} />}
       <Text style={{ color: '#94a3b8', marginTop: 6, fontSize: 12 }}>ドラッグで社畜くんを移動。弾は自動発射。</Text>
+
+      {/* 難易度選択モーダル */}
+      <Modal
+        visible={showDifficultySelect}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowDifficultySelect(false)}
+      >
+        <View style={{ 
+          flex: 1, 
+          backgroundColor: 'rgba(0,0,0,0.5)', 
+          justifyContent: 'center', 
+          alignItems: 'center',
+          padding: 20
+        }}>
+          <View style={{ 
+            backgroundColor: 'white', 
+            borderRadius: 16, 
+            padding: 24, 
+            width: '100%', 
+            maxWidth: 320 
+          }}>
+            <Text style={{ fontSize: 18, fontWeight: '700', marginBottom: 20, textAlign: 'center' }}>
+              難易度を選択してください
+            </Text>
+            
+            {Object.entries(DIFFICULTY_SETTINGS).map(([key, settings]) => (
+              <Pressable
+                key={key}
+                onPress={() => changeDifficulty(key as DifficultyMode)}
+                style={{
+                  paddingVertical: 16,
+                  paddingHorizontal: 20,
+                  marginVertical: 8,
+                  borderRadius: 12,
+                  backgroundColor: difficultyMode === key ? '#dbeafe' : '#f9fafb',
+                  borderWidth: 2,
+                  borderColor: difficultyMode === key ? '#3b82f6' : '#e5e7eb',
+                }}
+              >
+                <Text style={{ 
+                  fontSize: 16, 
+                  fontWeight: '700', 
+                  color: difficultyMode === key ? '#1e40af' : '#374151',
+                  marginBottom: 4
+                }}>
+                  {settings.name}
+                </Text>
+                <Text style={{ 
+                  fontSize: 14, 
+                  color: difficultyMode === key ? '#1e40af' : '#6b7280'
+                }}>
+                  {settings.description}
+                </Text>
+              </Pressable>
+            ))}
+            
+            <Pressable
+              onPress={() => setShowDifficultySelect(false)}
+              style={{
+                backgroundColor: '#6b7280',
+                paddingVertical: 12,
+                borderRadius: 8,
+                marginTop: 20,
+              }}
+            >
+              <Text style={{ color: 'white', textAlign: 'center', fontWeight: '600' }}>キャンセル</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
