@@ -50,6 +50,9 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
   const [powerUp, setPowerUp] = useState(false);
   const [surgeUntil, setSurgeUntil] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [bigProjectStage, setBigProjectStage] = useState(0); // 大規模プロジェクトの強化ステージ
+  const [lastBigProjectSpawn, setLastBigProjectSpawn] = useState(Date.now()); // 最後の大規模プロジェクト出現時刻
+  const [bigProjectCount, setBigProjectCount] = useState(0); // 大規模プロジェクト取得回数（現在時刻で初期化）
 
   const player = useRef({ x: GAME.PLAYER_INITIAL_X, y: GAME.PLAYER_INITIAL_Y, r: GAME.PLAYER_RADIUS });
   const enemies = useRef<Enemy[]>([]);
@@ -158,6 +161,10 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
     setPowerUp(false);
     setSurgeUntil(0);
     setIsPaused(false);
+    setShachikudo(0);
+    setBigProjectStage(0);
+    setLastBigProjectSpawn(Date.now()); // 現在時刻で初期化
+    setBigProjectCount(0);
     enemies.current = [];
     bullets.current = [];
     items.current = [];
@@ -165,27 +172,44 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
     lastFire.current = 0;
     lastSpawn.current = 0;
     startAtRef.current = Date.now(); // 開始時間もリセット
-  }, [difficultyMode, worldH]); // currentSettings.playerHpの代わりにdifficultyModeを使用
+  }, [difficultyMode, worldW, worldH]); // currentSettings.playerHpの代わりにdifficultyModeを使用
 
   const startAtRef = useRef<number | null>(Date.now());
 
   useEffect(() => {
     let mounted = true;
     let prev = Date.now();
+    let lastFrameTime = 0;
+    const targetFrameRate = 100; // 目標フレームレート
+    const frameInterval = 1000 / targetFrameRate; // フレーム間隔（ms）
 
     const loop = () => {
       if (!mounted || isPaused) return;
+      
       const now = Date.now();
+      
+              // フレームレート制御
+        if (now - lastFrameTime < frameInterval) {
+          requestAnimationFrame(loop);
+          return; // フレームをスキップ
+        }
+        
+                lastFrameTime = now;
       const dt = (now - prev) / 1000;
       prev = now;
 
       if (!gameOver) {
         setTime((t) => t + dt);
 
-        if (now - lastFire.current >= GAME.AUTOFIRE_MS * currentSettings.autofireMultiplier) {
+        // 大規模プロジェクトの強化ステージに基づいて弾の発射間隔を調整
+        const fireRateMultiplier = (powerUp && bigProjectStage > 0)
+          ? BIG_PROJECT.buff.stages[bigProjectStage - 1].fireRateMultiplier 
+          : 1;
+        
+        if (now - lastFire.current >= (GAME.AUTOFIRE_MS * currentSettings.autofireMultiplier) / fireRateMultiplier) {
           lastFire.current = now;
           
-          // 4方向に弾を発射
+          // 基本4方向に弾を発射
           const directions = [
             { vx: 0, vy: -GAME.BULLET_SPEED }, // 上
             { vx: 0, vy: GAME.BULLET_SPEED },  // 下
@@ -193,21 +217,21 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
             { vx: GAME.BULLET_SPEED, vy: 0 },  // 右
           ];
           
-          directions.forEach((dir, index) => {
+          directions.forEach((dir) => {
             const bullet: Bullet = {
               id: newId(),
               x: player.current.x,
               y: player.current.y,
-              vx: dir.vx + (powerUp ? BIG_PROJECT.buff.bulletSpeedUp : 0),
-              vy: dir.vy + (powerUp ? BIG_PROJECT.buff.bulletSpeedUp : 0),
+              vx: dir.vx,
+              vy: dir.vy,
               r: GAME.BULLET_RADIUS,
-              power: powerUp ? 2 : 1,
+              power: (powerUp && bigProjectStage >= 4) ? 2 : 1, // ステージ4で貫通弾
             };
             bullets.current.push(bullet);
           });
           
-          // パワーアップ時のスプレッド弾（斜め方向）
-          if (powerUp && BIG_PROJECT.buff.spread) {
+          // ステージ3以降で斜め四方向の弾を追加
+          if (powerUp && bigProjectStage >= 3) {
             const diagonalDirections = [
               { vx: -GAME.BULLET_SPEED, vy: -GAME.BULLET_SPEED }, // 左上
               { vx: GAME.BULLET_SPEED, vy: -GAME.BULLET_SPEED },  // 右上
@@ -220,10 +244,10 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
                 id: newId(),
                 x: player.current.x,
                 y: player.current.y,
-                vx: dir.vx + BIG_PROJECT.buff.bulletSpeedUp,
-                vy: dir.vy + BIG_PROJECT.buff.bulletSpeedUp,
+                vx: dir.vx,
+                vy: dir.vy,
                 r: GAME.BULLET_RADIUS,
-                power: 2,
+                power: (powerUp && bigProjectStage >= 4) ? 2 : 1,
               });
             });
           }
@@ -231,10 +255,14 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
 
         const elapsedMinutes = startAtRef.current ? (Date.now() - startAtRef.current) / (1000 * 60) : 0;
         const ease = Math.min(1, (now - (startAtRef.current || now)) / GAME.ENEMY_SPAWN_EASING_MS);
-        const baseSpawnMs = 1500 /currentSettings.enemySpawnMultiplier;
+        const baseSpawnMs = 1500 / currentSettings.enemySpawnMultiplier;
         const minSpawnMs = 400 / currentSettings.enemySpawnMultiplier;
         const surge = now < surgeUntil ? 0.6 : 1;
-        const spawnMs = (baseSpawnMs - (baseSpawnMs - minSpawnMs) * ease) * surge;
+        
+        // 大規模プロジェクトの強化に応じて敵の出現頻度を調整
+        const powerUpMultiplier = powerUp && bigProjectStage > 0 ? 1.3 : 1; // 強化時は敵出現頻度を1.3倍に
+        
+        const spawnMs = (baseSpawnMs - (baseSpawnMs - minSpawnMs) * ease) * surge * powerUpMultiplier;
         // 敵の出現
         if (now - lastSpawn.current >= spawnMs) {
           lastSpawn.current = now;
@@ -267,6 +295,8 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
           setGameOver(true);
           // onGameOverは即座に呼ばず、GameOverコンポーネントでユーザーのアクション後に呼ぶ
         }
+        
+        // 大規模プロジェクトの強化は取得回数ベースで管理（時間経過による自動進行はなし）
       }
 
       requestAnimationFrame(loop);
@@ -274,7 +304,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
 
     requestAnimationFrame(loop);
     return () => { mounted = false; };
-  }, [gameOver, hp, powerUp, surgeUntil, isPaused, currentSettings, time, onGameOver]);
+  }, [gameOver, hp, powerUp, surgeUntil, isPaused, currentSettings, onGameOver]);
 
   const stepEntities = (dt: number) => {
     bullets.current.forEach((b) => { b.x += b.vx * dt; b.y += b.vy * dt; });
@@ -345,11 +375,65 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
   };
 
   const maybeSpawnItem = () => {
+    const now = Date.now();
+    
+    // 大規模プロジェクトは15秒ごとに固定で出現
+    if (now - lastBigProjectSpawn >= BIG_PROJECT.spawnInterval) {
+      // 画面の四方八方から出現（他のアイテムと同じ動き）
+      const spawnSide = choice(['top', 'bottom', 'left', 'right']);
+      let x = 0, y = 0, vx = 0, vy = 0;
+      
+      const speed = rand(40, 70);
+      const angle = (rand(-currentSettings.enemyAngleRange, currentSettings.enemyAngleRange) * Math.PI) / 180;
+      
+      switch (spawnSide) {
+        case 'top': // 上から
+          x = rand(20, worldW - 20);
+          y = -GAME.ITEM_RADIUS;
+          vx = Math.sin(angle) * speed;
+          vy = Math.cos(angle) * speed;
+          break;
+        case 'bottom': // 下から
+          x = rand(20, worldW - 20);
+          y = worldH + GAME.ITEM_RADIUS;
+          vx = Math.sin(angle) * speed;
+          vy = -Math.cos(angle) * speed;
+          break;
+        case 'left': // 左から
+          x = -GAME.ITEM_RADIUS;
+          y = rand(20, worldH - 20);
+          vx = Math.cos(angle) * speed;
+          vy = Math.sin(angle) * speed;
+          break;
+        case 'right': // 右から
+          x = worldW + GAME.ITEM_RADIUS;
+          y = rand(20, worldH - 20);
+          vx = -Math.cos(angle) * speed;
+          vy = Math.sin(angle) * speed;
+          break;
+      }
+      
+      const bigProjectItem: Item = { 
+        id: newId(), 
+        x, 
+        y, 
+        vx, 
+        vy, 
+        r: GAME.ITEM_RADIUS, 
+        kind: 'bigProject' 
+      };
+      bigProjectItem.ttl = BIG_PROJECT.surgeSeconds;
+      items.current.push(bigProjectItem);
+      setLastBigProjectSpawn(now);
+      return;
+    }
+    
+    // その他のアイテムは通常の確率で出現
     const baseProb = (Date.now() < surgeUntil ? 0.12 : 0.08);
     const p = baseProb * currentSettings.itemSpawnMultiplier;
     if (Math.random() > p) return;
     
-    const kindPool: ItemKind[] = ['vacation', 'niceBoss', 'payday', 'bigProject'];
+    const kindPool: ItemKind[] = ['vacation', 'niceBoss', 'payday'];
     const kind = choice(kindPool);
     
     // 画面の四方八方から出現
@@ -403,9 +487,18 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
       if (circleHit(player.current.x, player.current.y, player.current.r, it.x, it.y, it.r)) {
         if (it.kind === 'bigProject') {
           const now = Date.now();
-          const surgeSeconds = currentSettings.bigProjectSurgeSeconds;
+          const surgeSeconds = BIG_PROJECT.surgeSeconds;
           setSurgeUntil(now + surgeSeconds * 1000);
-          setTimeout(() => setPowerUp(true), surgeSeconds * 1000);
+          
+          // 5秒後にパワーアップ開始
+          setTimeout(() => {
+            setPowerUp(true);
+            setBigProjectCount(prev => {
+              const newCount = prev + 1;
+              setBigProjectStage(Math.min(newCount, 4));
+              return newCount;
+            });
+          }, surgeSeconds * 1000);
           
           // ブラック企業モードではデバフ効果
           if (difficultyMode === DIFFICULTY_MODES.BLACK_COMPANY) {
@@ -421,28 +514,32 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
     }
 
     for (const b of bullets.current) {
+      let hitCount = 0; // 貫通弾のヒット数をカウント
+      
       for (const e of enemies.current) {
         if (circleHit(b.x, b.y, b.r, e.x, e.y, e.r)) {
           // 敵を倒した時に社畜度を加算（敵の攻撃力分）
           setShachikudo((s) => s + e.dmg);
           e.x = -9999;
-          if (b.power <= 1) b.x = worldW + 999;
+          hitCount++;
+          
+          // 貫通弾でない場合、または貫通弾で1回ヒットした場合は弾を消す
+          if (b.power <= 1 || hitCount >= 1) {
+            b.x = worldW + 999;
+            break;
+          }
         }
       }
     }
   };
 
   const cleanup = () => {
-    enemies.current = enemies.current.filter((e) => e.x > -40 && e.x < worldW + 40 && e.y < worldH + 40);
+    enemies.current = enemies.current.filter((e) => e.x > -40 && e.x < worldW + 40 && e.y > -40 && e.y < worldH + 40);
     bullets.current = bullets.current.filter((b) => b.x > -40 && b.x < worldW + 40 && b.y > -40);
     items.current = items.current.filter((it) => (it.ttl == null || it.ttl > 0) && it.x > -40 && it.x < worldW + 40 && it.y < worldH + 40);
   };
 
-  const [, force] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => force((n) => n + 1), 1000 / 30);
-    return () => clearInterval(id);
-  }, []);
+  // フレームレート制御はメインループ内で実装済み
 
   const worldStyle = useMemo(
     () => ({
@@ -564,6 +661,11 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
 
   // 社畜君の画像を選択する関数
   const getShachikyukunImage = () => {
+    // 大規模プロジェクト中はworkaholicアイコン
+    if (Date.now() < surgeUntil) {
+      return ASSETS.workaholic;
+    }
+    
     const maxHp = currentSettings.playerHp;
     const hpPercentage = (hp / maxHp) * 100;
     
@@ -609,9 +711,11 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
             <Text style={{ color: COLORS.bigProject, fontWeight: '700', fontSize: 16 }}>大規模prj進行中：敵が増えています！</Text>
           </View>
         )}
-        {powerUp && Date.now() >= surgeUntil && (
+        {powerUp && bigProjectStage > 0 && (
           <View style={{ position: 'absolute', bottom: 10, left: 0, right: 0, alignItems: 'center' }}>
-            <Text style={{ color: '#60a5fa', fontWeight: '700' }}>プロジェクト完了：弾が強化されました！</Text>
+            <Text style={{ color: '#60a5fa', fontWeight: '700', fontSize: 16 }}>
+              プロジェクト完了：{BIG_PROJECT.buff.stages[bigProjectStage - 1].description}
+            </Text>
           </View>
         )}
 

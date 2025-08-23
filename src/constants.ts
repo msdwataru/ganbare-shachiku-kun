@@ -10,7 +10,7 @@ export const GAME = {
   ENEMY_MAX_SPEED: 300, // 120から140に増加
   ENEMY_RADIUS: 40, // 18から22に拡大
   ITEM_RADIUS: 30, // 16から20に拡大
-  AUTOFIRE_MS: 600, // 300から200に短縮（弾の発射間隔を短く）
+  AUTOFIRE_MS: 1200, // 300から200に短縮（弾の発射間隔を短く）
   ENEMY_SPAWN_EASING_MS: 120000,
   // 社畜君の初期位置（画面中央）
   PLAYER_INITIAL_X: 180, // WORLD_WIDTH / 2
@@ -114,6 +114,7 @@ export const ASSETS = {
   shachikyukun1: require('../assets/images/shachikyukun.png'),
   shachikyukun2: require('../assets/images/shachikyukun2.png'),
   shachikyukun3: require('../assets/images/shachikyukun3.png'),
+  workaholic: require('../assets/images/workaholic.png'),
   // 敵の画像パスを追加
   shikaru_man: require('../assets/images/shikaru_man.png'),
   claimer: require('../assets/images/claimer.png'),
@@ -144,9 +145,15 @@ export const ITEM_HEAL: Record<Extract<ItemKind, 'vacation' | 'niceBoss' | 'payd
 };
 
 export const BIG_PROJECT = {
-  surgeSeconds: 8,
+  spawnInterval: 15000, // 15秒ごとに出現
+  surgeSeconds: 5, // 5秒間敵出現頻度2倍
   buff: {
-    bulletSpeedUp: 180,
-    spread: true,
+    // 段階的強化の設定（バランス調整済み）
+    stages: [
+      { fireRateMultiplier: 1.3, description: '弾の出現頻度1.2倍' },
+      { fireRateMultiplier: 1.8, description: '弾の出現頻度1.4倍' },
+      { fireRateMultiplier: 1.3, diagonal: true, description: '斜め四方向追加' },
+      { fireRateMultiplier: 1.8, diagonal: true, description: '斜め四方向追加' },
+    ],
   },
 };
