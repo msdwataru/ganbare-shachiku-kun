@@ -10,7 +10,7 @@ export const GAME = {
   ENEMY_MAX_SPEED: 300, // 120から140に増加
   ENEMY_RADIUS: 40, // 18から22に拡大
   ITEM_RADIUS: 30, // 16から20に拡大
-  AUTOFIRE_MS: 1200, // 300から200に短縮（弾の発射間隔を短く）
+  AUTOFIRE_MS: 1800, // 300から200に短縮（弾の発射間隔を短く）
   ENEMY_SPAWN_EASING_MS: 120000,
   // 社畜君の初期位置（画面中央）
   PLAYER_INITIAL_X: 180, // WORLD_WIDTH / 2
@@ -38,8 +38,8 @@ export const DIFFICULTY_SETTINGS = {
     bigProjectSurgeSeconds: 5, // 6から5に減少（サージ時間5秒）
     bulletBuffMultiplier: 1.0, // 1.2から1.0に減少（弾強化効果1.0倍）
     // 時間経過による増加設定（秒単位）
-    spawnIncreasePerMinute: 0.48, // 1分ごとに出現頻度48%増加（1秒ごとに0.8%増加）
-    speedIncreasePerMinute: 0.18, // 1分ごとに移動速度18%増加（1秒ごとに0.3%増加）
+    spawnIncreasePerMinute: 0.8, // 1分ごとに出現頻度48%増加（1秒ごとに0.8%増加）
+    speedIncreasePerMinute: 0.36, // 1分ごとに移動速度18%増加（1秒ごとに0.3%増加）
     maxSpawnMultiplier: 5, // 最大出現頻度3倍
     maxSpeedMultiplier: 4, // 最大移動速度2倍
   },
@@ -56,7 +56,7 @@ export const DIFFICULTY_SETTINGS = {
     bigProjectSurgeSeconds: 15, // 12から15に増加（サージ時間15秒）
     bulletBuffMultiplier: 0.7, // 0.8から0.7に減少（弾強化効果70%）
     // 時間経過による増加設定（秒単位、ブラック企業はより激しく増加）
-    spawnIncreasePerMinute: 1.5, // 1分ごとに出現頻度150%増加（1秒ごとに2.5%増加）
+    spawnIncreasePerMinute: 1.8, // 1分ごとに出現頻度150%増加（1秒ごとに2.5%増加）
     speedIncreasePerMinute: 0.72, // 1分ごとに移動速度72%増加（1秒ごとに1.2%増加）
     maxSpawnMultiplier: 10, // 最大出現頻度3.5倍
     maxSpeedMultiplier: 4, // 最大移動速度2.2倍

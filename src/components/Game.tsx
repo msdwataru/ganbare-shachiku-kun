@@ -180,7 +180,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
     let mounted = true;
     let prev = Date.now();
     let lastFrameTime = 0;
-    const targetFrameRate = 100; // 目標フレームレート
+          const targetFrameRate = 80; // 目標フレームレート
     const frameInterval = 1000 / targetFrameRate; // フレーム間隔（ms）
 
     const loop = () => {
@@ -206,6 +206,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
           ? BIG_PROJECT.buff.stages[bigProjectStage - 1].fireRateMultiplier 
           : 1;
         
+        // 弾の発射（フレームレートに依存しない）
         if (now - lastFire.current >= (GAME.AUTOFIRE_MS * currentSettings.autofireMultiplier) / fireRateMultiplier) {
           lastFire.current = now;
           
@@ -263,7 +264,8 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
         const powerUpMultiplier = powerUp && bigProjectStage > 0 ? 1.3 : 1; // 強化時は敵出現頻度を1.3倍に
         
         const spawnMs = (baseSpawnMs - (baseSpawnMs - minSpawnMs) * ease) * surge * powerUpMultiplier;
-        // 敵の出現
+        
+        // 敵の出現（フレームレートに依存しない）
         if (now - lastSpawn.current >= spawnMs) {
           lastSpawn.current = now;
           const { spawnMultiplier } = getTimeBasedMultipliers();
@@ -307,9 +309,12 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
   }, [gameOver, hp, powerUp, surgeUntil, isPaused, currentSettings, onGameOver]);
 
   const stepEntities = (dt: number) => {
-    bullets.current.forEach((b) => { b.x += b.vx * dt; b.y += b.vy * dt; });
-    enemies.current.forEach((e) => { e.x += e.vx * dt; e.y += e.vy * dt; });
-    items.current.forEach((it) => { it.x += it.vx * dt; it.y += it.vy * dt; if (it.ttl != null) it.ttl -= dt; });
+    // 80fpsに適した移動速度を保証
+    const normalizedDt = Math.min(dt, 1/80); // 80fps相当の速度に調整
+    
+    bullets.current.forEach((b) => { b.x += b.vx * normalizedDt; b.y += b.vy * normalizedDt; });
+    enemies.current.forEach((e) => { e.x += e.vx * normalizedDt; e.y += e.vy * normalizedDt; });
+    items.current.forEach((it) => { it.x += it.vx * normalizedDt; it.y += it.vy * normalizedDt; if (it.ttl != null) it.ttl -= dt; });
   };
 
   const spawnEnemy = () => {
@@ -377,8 +382,14 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
   const maybeSpawnItem = () => {
     const now = Date.now();
     
-    // 大規模プロジェクトは15秒ごとに固定で出現
+    // 大規模プロジェクトは15秒ごとに固定で出現（フレームレートに依存しない）
     if (now - lastBigProjectSpawn >= BIG_PROJECT.spawnInterval) {
+      // 既存の大規模プロジェクトが存在するかチェック
+      const existingBigProject = items.current.find(item => item.kind === 'bigProject');
+      if (existingBigProject) {
+        return; // 既に存在する場合は新しく出現させない
+      }
+      
       // 画面の四方八方から出現（他のアイテムと同じ動き）
       const spawnSide = choice(['top', 'bottom', 'left', 'right']);
       let x = 0, y = 0, vx = 0, vy = 0;
@@ -425,6 +436,15 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
       bigProjectItem.ttl = BIG_PROJECT.surgeSeconds;
       items.current.push(bigProjectItem);
       setLastBigProjectSpawn(now);
+      
+      // 次の出現タイマーを確実に設定
+      setTimeout(() => {
+        if (items.current.length > 0) {
+          // アイテムが存在する場合は、次の出現タイマーをリセット
+          setLastBigProjectSpawn(Date.now());
+        }
+      }, BIG_PROJECT.spawnInterval);
+      
       return;
     }
     
@@ -500,10 +520,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
             });
           }, surgeSeconds * 1000);
           
-          // ブラック企業モードではデバフ効果
-          if (difficultyMode === DIFFICULTY_MODES.BLACK_COMPANY) {
-            setHp((h) => Math.max(0, h - 2));
-          }
+          // 大規模プロジェクト取得時はライフを減らさない（デバフ効果を削除）
         } else {
           const baseHeal = ITEM_HEAL[it.kind as 'vacation' | 'niceBoss' | 'payday'] || 0;
           const heal = Math.round(baseHeal * currentSettings.itemHealMultiplier);
