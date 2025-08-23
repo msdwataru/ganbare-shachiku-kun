@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, PanResponder, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ASSETS,
   BIG_PROJECT,
@@ -433,7 +434,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
         r: GAME.ITEM_RADIUS, 
         kind: 'bigProject' 
       };
-      bigProjectItem.ttl = BIG_PROJECT.surgeSeconds;
+      bigProjectItem.ttl = BIG_PROJECT.displayDuration; // 表示時間を15秒に設定
       items.current.push(bigProjectItem);
       setLastBigProjectSpawn(now);
       
@@ -569,7 +570,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
       borderRadius: 16,
       overflow: 'hidden',
       alignSelf: 'center',
-      marginVertical: 8,
+      marginVertical: 4,
     }) as const,
     [scale, worldW, worldH]
   );
@@ -696,8 +697,11 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
   };
 
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <View style={worldStyle} {...pan.panHandlers}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 5, paddingBottom: 5, paddingHorizontal: 8 }}>
+        {/* ゲームオーバー時はゲーム画面を隠す */}
+        {!gameOver && (
+          <View style={worldStyle} {...pan.panHandlers}>
         <Image 
           source={getShachikyukunImage()}
           style={{ 
@@ -721,6 +725,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
           shachikudo={shachikudo}
           difficulty={difficultyMode}
           timeMultipliers={getTimeBasedMultipliers()}
+          onBackToHome={onBackToHome}
         />
 
         {Date.now() < surgeUntil && (
@@ -736,64 +741,16 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
           </View>
         )}
 
-        {/* 難易度表示 */}
-        <View style={{ position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.7)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-          <Text style={{ color: 'white', fontSize: 12, fontWeight: '600' }}>{currentSettings.name}</Text>
+        {/* 右上の難易度表示は非表示 */}
+
+        {/* 一時停止ボタンと難易度変更ボタンは非表示 */}
+
+        {/* ホームに戻るボタンはHUDに統合済み */}
         </View>
-
-        {/* 一時停止ボタン */}
-        <Pressable
-          onPress={() => setIsPaused(!isPaused)}
-          style={{
-            position: 'absolute',
-            top: 10,
-            left: 10,
-            backgroundColor: 'rgba(0,0,0,0.7)',
-            paddingHorizontal: 8,
-            paddingVertical: 4,
-            borderRadius: 8,
-          }}
-        >
-          <Text style={{ color: 'white', fontSize: 12, fontWeight: '600' }}>
-            {isPaused ? '再開' : '一時停止'}
-          </Text>
-        </Pressable>
-
-        {/* 難易度変更ボタン */}
-        <Pressable
-          onPress={() => setShowDifficultySelect(true)}
-          style={{
-            position: 'absolute',
-            top: 40,
-            left: 10,
-            backgroundColor: 'rgba(0,0,0,0.7)',
-            paddingHorizontal: 8,
-            paddingVertical: 4,
-            borderRadius: 8,
-          }}
-        >
-          <Text style={{ color: 'white', fontSize: 12, fontWeight: '600' }}>難易度変更</Text>
-        </Pressable>
-
-        {/* ホームに戻るボタン */}
-        <Pressable
-          onPress={onBackToHome}
-          style={{
-            position: 'absolute',
-            top: 70,
-            left: 10,
-            backgroundColor: 'rgba(0,0,0,0.7)',
-            paddingHorizontal: 8,
-            paddingVertical: 4,
-            borderRadius: 8,
-          }}
-        >
-          <Text style={{ color: 'white', fontSize: 12, fontWeight: '600' }}>ホームに戻る</Text>
-        </Pressable>
-      </View>
+      )}
 
       {gameOver && <GameOver onRestart={restart} onBackToHome={onBackToHome} time={time} shachikudo={shachikudo} onGameOver={onGameOver} />}
-      <Text style={{ color: '#94a3b8', marginTop: 6, fontSize: 12 }}>ドラッグで社畜くんを移動。弾は自動発射。</Text>
+      <Text style={{ color: '#94a3b8', marginTop: 6, marginBottom: 10, fontSize: 12, textAlign: 'center' }}>ドラッグで社畜くんを移動。弾は自動発射。</Text>
 
       {/* 難易度選択モーダル */}
       <Modal
@@ -865,6 +822,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
           </View>
         </View>
       </Modal>
-    </View>
-  );
+        </View>
+      </SafeAreaView>
+    );
 }

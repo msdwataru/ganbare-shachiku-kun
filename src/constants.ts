@@ -146,12 +146,13 @@ export const ITEM_HEAL: Record<Extract<ItemKind, 'vacation' | 'niceBoss' | 'payd
 
 export const BIG_PROJECT = {
   spawnInterval: 15000, // 15秒ごとに出現
-  surgeSeconds: 5, // 5秒間敵出現頻度2倍
+  surgeSeconds: 5, // 5秒間敵出現頻度2倍（効果時間）
+  displayDuration: 8, // 8秒間画面に表示（表示時間を延長）
   buff: {
     // 段階的強化の設定（バランス調整済み）
     stages: [
-      { fireRateMultiplier: 1.3, description: '弾の出現頻度1.2倍' },
-      { fireRateMultiplier: 1.8, description: '弾の出現頻度1.4倍' },
+      { fireRateMultiplier: 1.3, description: '弾の出現頻度1.3倍' },
+      { fireRateMultiplier: 1.8, description: '弾の出現頻度1.8倍' },
       { fireRateMultiplier: 1.3, diagonal: true, description: '斜め四方向追加' },
       { fireRateMultiplier: 1.8, diagonal: true, description: '斜め四方向追加' },
     ],

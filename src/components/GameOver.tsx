@@ -53,94 +53,84 @@ export default function GameOver({ onRestart, onBackToHome, time, shachikudo, on
 
   const selectCategory = (categoryKey: string) => {
     setSelectedCategory(categoryKey);
+    // メッセージはこの時点では更新しない
   };
 
   const generateMessage = () => {
     const selectedCat = phraseCategories.find(cat => cat.key === selectedCategory);
     if (selectedCat) {
-      const selectedMessage = choice(selectedCat.phrases);
-      setMessage(selectedMessage);
+      setMessage(choice(selectedCat.phrases));
     }
   };
 
   useEffect(() => {
-    // 保存されたカテゴリを読み込み
+    // 保存されたカテゴリを読み込む
     loadSavedCategory();
   }, []);
 
   useEffect(() => {
-    // カテゴリが変更されたらメッセージを生成
+    // カテゴリが設定された後にメッセージを生成
     if (selectedCategory) {
       generateMessage();
-    }
-  }, [selectedCategory]);
+      
+      // 段階的なアニメーション
+      const animationSequence = async () => {
+        await new Promise<void>((resolve) => {
+          Animated.parallel([
+            Animated.timing(titleOpacity, {
+              toValue: 1,
+              duration: 600,
+              useNativeDriver: true,
+            }),
+            Animated.spring(titleScale, {
+              toValue: 1,
+              tension: 100,
+              friction: 8,
+              useNativeDriver: true,
+            }),
+          ]).start(() => resolve());
+        });
 
-  useEffect(() => {
-    // 一度だけメッセージを選択
-    generateMessage();
+        await new Promise(resolve => setTimeout(resolve, 400));
 
-    // 段階的なアニメーション
-    const animationSequence = async () => {
-      // 1. 「おつかれさま。」を表示
-      await new Promise<void>((resolve) => {
+        await new Promise<void>((resolve) => {
+          Animated.parallel([
+            Animated.timing(messageOpacity, {
+              toValue: 1,
+              duration: 800,
+              useNativeDriver: true,
+            }),
+            Animated.timing(messageSlide, {
+              toValue: 0,
+              duration: 800,
+              useNativeDriver: true,
+            }),
+          ]).start(() => resolve());
+        });
+
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
         Animated.parallel([
-          Animated.timing(titleOpacity, {
+          Animated.timing(contentOpacity, {
             toValue: 1,
             duration: 600,
             useNativeDriver: true,
           }),
-          Animated.spring(titleScale, {
-            toValue: 1,
-            tension: 100,
-            friction: 8,
-            useNativeDriver: true,
-          }),
-        ]).start(() => resolve());
-      });
-
-      // 少し待機
-      await new Promise(resolve => setTimeout(resolve, 400));
-
-      // 2. メッセージをふわっと表示
-      await new Promise<void>((resolve) => {
-        Animated.parallel([
-          Animated.timing(messageOpacity, {
-            toValue: 1,
-            duration: 800,
-            useNativeDriver: true,
-          }),
-          Animated.timing(messageSlide, {
+          Animated.timing(contentSlide, {
             toValue: 0,
-            duration: 800,
+            duration: 600,
             useNativeDriver: true,
           }),
-        ]).start(() => resolve());
-      });
+        ]).start();
+      };
 
-      // 少し待機
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      // 3. スコアとボタンを表示
-      Animated.parallel([
-        Animated.timing(contentOpacity, {
-          toValue: 1,
-          duration: 600,
-          useNativeDriver: true,
-        }),
-        Animated.timing(contentSlide, {
-          toValue: 0,
-          duration: 600,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    };
-
-    animationSequence();
-  }, []);
+      animationSequence();
+    }
+  }, [selectedCategory]); // ← カテゴリが設定された後に実行
 
   const handleRestart = () => {
     setShowSettings(false);
-    // リスタート時はonGameOverを呼ばずに、直接ゲームをリスタート
+    generateMessage(); // リスタート時に最新カテゴリからメッセージ生成
     onRestart();
   };
 
@@ -148,17 +138,31 @@ export default function GameOver({ onRestart, onBackToHome, time, shachikudo, on
     setShowSettings(false);
     onGameOver(time); // 生存時間を記録
     onBackToHome();
+    // ホーム戻り後、新しいプレイ開始時に useEffect が走って最新カテゴリが反映される
   };
 
   const handleApplySettings = () => {
     saveCategory(selectedCategory);
-    generateMessage();
     setShowSettings(false);
+    // 適用しても今表示中のメッセージは変えない
   };
 
   return (
-    <View style={{ position: 'absolute', inset: 0, backgroundColor: 'white', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-      {/* 1. タイトル「おつかれさま。」 */}
+    <View style={{ 
+      position: 'absolute', 
+      inset: 0, 
+      backgroundColor: 'white', 
+      justifyContent: 'center', 
+      alignItems: 'center', 
+      padding: 24,
+      zIndex: 9999,
+      elevation: 9999,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 0 },
+      shadowOpacity: 1,
+      shadowRadius: 0,
+    }}>
+      {/* 1. タイトル */}
       <Animated.View
         style={{
           opacity: titleOpacity,
