@@ -6,17 +6,24 @@ import { choice } from '../utils/random';
 
 const STORAGE_KEY = 'gameover_encouragement_category';
 
-export default function GameOver({ onRestart, onBackToHome, time, onGameOver }: { 
+export default function GameOver({ onRestart, onBackToHome, time, shachikudo, onGameOver }: { 
   onRestart: () => void; 
   onBackToHome: () => void; 
   time: number;
+  shachikudo: number;
   onGameOver: (survivalTime: number) => void;
 }) {
   const [message, setMessage] = useState<string>('');
-  const [fadeAnim] = useState(new Animated.Value(0));
-  const [slideAnim] = useState(new Animated.Value(50));
   const [showSettings, setShowSettings] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('gentle');
+
+  // 段階的なアニメーション用の値
+  const [titleOpacity] = useState(new Animated.Value(0));
+  const [titleScale] = useState(new Animated.Value(0.8));
+  const [messageOpacity] = useState(new Animated.Value(0));
+  const [messageSlide] = useState(new Animated.Value(30));
+  const [contentOpacity] = useState(new Animated.Value(0));
+  const [contentSlide] = useState(new Animated.Value(50));
 
   const phraseCategories = [
     { key: 'gentle', label: '優しい', phrases: PHRASES.gentle },
@@ -72,19 +79,63 @@ export default function GameOver({ onRestart, onBackToHome, time, onGameOver }: 
     // 一度だけメッセージを選択
     generateMessage();
 
-    // ふわっと優しく表示するアニメーション
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 800,
-        useNativeDriver: true,
-      }),
-      Animated.timing(slideAnim, {
-        toValue: 0,
-        duration: 800,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    // 段階的なアニメーション
+    const animationSequence = async () => {
+      // 1. 「おつかれさま。」を表示
+      await new Promise<void>((resolve) => {
+        Animated.parallel([
+          Animated.timing(titleOpacity, {
+            toValue: 1,
+            duration: 600,
+            useNativeDriver: true,
+          }),
+          Animated.spring(titleScale, {
+            toValue: 1,
+            tension: 100,
+            friction: 8,
+            useNativeDriver: true,
+          }),
+        ]).start(() => resolve());
+      });
+
+      // 少し待機
+      await new Promise(resolve => setTimeout(resolve, 400));
+
+      // 2. メッセージをふわっと表示
+      await new Promise<void>((resolve) => {
+        Animated.parallel([
+          Animated.timing(messageOpacity, {
+            toValue: 1,
+            duration: 800,
+            useNativeDriver: true,
+          }),
+          Animated.timing(messageSlide, {
+            toValue: 0,
+            duration: 800,
+            useNativeDriver: true,
+          }),
+        ]).start(() => resolve());
+      });
+
+      // 少し待機
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      // 3. スコアとボタンを表示
+      Animated.parallel([
+        Animated.timing(contentOpacity, {
+          toValue: 1,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+        Animated.timing(contentSlide, {
+          toValue: 0,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    };
+
+    animationSequence();
   }, []);
 
   const handleRestart = () => {
@@ -107,47 +158,71 @@ export default function GameOver({ onRestart, onBackToHome, time, onGameOver }: 
 
   return (
     <View style={{ position: 'absolute', inset: 0, backgroundColor: 'white', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+      {/* 1. タイトル「おつかれさま。」 */}
       <Animated.View
         style={{
-          opacity: fadeAnim,
-          transform: [{ translateY: slideAnim }],
+          opacity: titleOpacity,
+          transform: [{ scale: titleScale }],
+          alignItems: 'center',
+          marginBottom: 20,
+        }}
+      >
+        <Text style={{ color: '#111', fontSize: 28, fontWeight: '700' }}>おつかれさま。</Text>
+      </Animated.View>
+
+      {/* 2. メッセージ */}
+      <Animated.View
+        style={{
+          opacity: messageOpacity,
+          transform: [{ translateY: messageSlide }],
+          alignItems: 'center',
+          marginBottom: 30,
+        }}
+      >
+        <Text style={{ color: '#333', fontSize: 18, textAlign: 'center', lineHeight: 26 }}>{message}</Text>
+      </Animated.View>
+
+      {/* 3. スコアとボタン */}
+      <Animated.View
+        style={{
+          opacity: contentOpacity,
+          transform: [{ translateY: contentSlide }],
           alignItems: 'center',
         }}
       >
-        <Text style={{ color: '#111', fontSize: 22, fontWeight: '700', marginBottom: 12 }}>おつかれさま。</Text>
-        <Text style={{ color: '#333', fontSize: 16, marginBottom: 6, textAlign: 'center' }}>{message}</Text>
-        <Text style={{ color: '#666', fontSize: 14, marginBottom: 24, textAlign: 'center' }}>生存時間: {time.toFixed(1)}秒</Text>
+        <Text style={{ color: '#666', fontSize: 16, marginBottom: 32, textAlign: 'center' }}>
+          社畜度: {shachikudo}点
+        </Text>
 
-        <Pressable onPress={handleRestart} style={{ marginTop: 24, backgroundColor: COLORS.bg, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12 }}>
-          <Text style={{ color: 'white', fontWeight: '700' }}>もう一度がんばる</Text>
+        <Pressable onPress={handleRestart} style={{ marginBottom: 16, backgroundColor: COLORS.bg, paddingHorizontal: 24, paddingVertical: 14, borderRadius: 12 }}>
+          <Text style={{ color: 'white', fontWeight: '700', fontSize: 16 }}>もう一度がんばる</Text>
         </Pressable>
 
         <Pressable 
           onPress={handleBackToHome}
           style={{ 
             backgroundColor: '#6b7280', 
-            paddingHorizontal: 20, 
-            paddingVertical: 12, 
+            paddingHorizontal: 24, 
+            paddingVertical: 14, 
             borderRadius: 12,
-            marginTop: 16
+            marginBottom: 16
           }}
         >
-          <Text style={{ color: 'white', fontWeight: '700' }}>ホームに戻る</Text>
+          <Text style={{ color: 'white', fontWeight: '700', fontSize: 16 }}>ホームに戻る</Text>
         </Pressable>
 
         <Pressable 
           onPress={() => setShowSettings(true)}
           style={{ 
             backgroundColor: '#f3f4f6', 
-            paddingHorizontal: 16, 
-            paddingVertical: 10, 
+            paddingHorizontal: 20, 
+            paddingVertical: 12, 
             borderRadius: 8,
             borderWidth: 1,
             borderColor: '#d1d5db',
-            marginTop: 16
           }}
         >
-          <Text style={{ color: '#374151', fontWeight: '600' }}>かける言葉を変えてもらう</Text>
+          <Text style={{ color: '#374151', fontWeight: '600', fontSize: 14 }}>かける言葉を変えてもらう</Text>
         </Pressable>
       </Animated.View>
 

@@ -134,7 +134,7 @@ export const ENEMY_DAMAGE: Record<EnemyKind, number> = {
   work: 1,
   angryBoss: 2,
   complaint: 2,
-  shimekiri: 2, // 締め切りは最もダメージが大きい
+  shimekiri: 2,
 };
 
 export const ITEM_HEAL: Record<Extract<ItemKind, 'vacation' | 'niceBoss' | 'payday'>, number> = {

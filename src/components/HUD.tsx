@@ -6,6 +6,7 @@ interface HUDProps {
   hp: number;
   maxHp: number;
   time: number;
+  shachikudo: number;
   difficulty: DifficultyMode;
   timeMultipliers: {
     spawnMultiplier: number;
@@ -13,7 +14,7 @@ interface HUDProps {
   };
 }
 
-export default function HUD({ hp, maxHp, time, difficulty, timeMultipliers }: HUDProps) {
+export default function HUD({ hp, maxHp, time, shachikudo, difficulty, timeMultipliers }: HUDProps) {
   const pct = Math.max(0, Math.min(1, hp / maxHp));
   const elapsedMinutes = time / 60;
   const difficultySettings = DIFFICULTY_SETTINGS[difficulty];
@@ -33,6 +34,7 @@ export default function HUD({ hp, maxHp, time, difficulty, timeMultipliers }: HU
       )}
       
       <Text style={{ color: COLORS.sub, marginTop: 4, fontSize: 12 }}>Time {time.toFixed(1)}s</Text>
+      <Text style={{ color: COLORS.text, marginTop: 4, fontSize: 14, fontWeight: '600' }}>社畜度: {shachikudo}点</Text>
       
       {/* 難易度と時間経過による増加率を表示 */}
       <View style={{ marginTop: 8, padding: 8, backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: 6 }}>

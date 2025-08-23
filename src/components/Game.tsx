@@ -2,17 +2,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, PanResponder, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import {
-    ASSETS,
-    BIG_PROJECT,
-    COLORS,
-    DIFFICULTY_MODES,
-    DIFFICULTY_SETTINGS,
-    DifficultyMode,
-    ENEMY_DAMAGE,
-    EnemyKind,
-    GAME,
-    ITEM_HEAL,
-    ItemKind
+  ASSETS,
+  BIG_PROJECT,
+  COLORS,
+  DIFFICULTY_MODES,
+  DIFFICULTY_SETTINGS,
+  DifficultyMode,
+  ENEMY_DAMAGE,
+  EnemyKind,
+  GAME,
+  ITEM_HEAL,
+  ItemKind
 } from '../constants';
 import { circleHit } from '../utils/collisions';
 import { choice, rand } from '../utils/random';
@@ -45,6 +45,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
   const [showDifficultySelect, setShowDifficultySelect] = useState(false);
   const [hp, setHp] = useState(0); // 初期化時に設定
   const [time, setTime] = useState(0);
+  const [shachikudo, setShachikudo] = useState(0); // 社畜度スコア
   const [gameOver, setGameOver] = useState(false);
   const [powerUp, setPowerUp] = useState(false);
   const [surgeUntil, setSurgeUntil] = useState(0);
@@ -422,6 +423,8 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
     for (const b of bullets.current) {
       for (const e of enemies.current) {
         if (circleHit(b.x, b.y, b.r, e.x, e.y, e.r)) {
+          // 敵を倒した時に社畜度を加算（敵の攻撃力分）
+          setShachikudo((s) => s + e.dmg);
           e.x = -9999;
           if (b.power <= 1) b.x = worldW + 999;
         }
@@ -596,6 +599,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
           hp={hp} 
           maxHp={currentSettings.playerHp} 
           time={time} 
+          shachikudo={shachikudo}
           difficulty={difficultyMode}
           timeMultipliers={getTimeBasedMultipliers()}
         />
@@ -667,7 +671,7 @@ export default function Game({ initialDifficulty, onGameOver, onBackToHome }: Ga
         </Pressable>
       </View>
 
-      {gameOver && <GameOver onRestart={restart} onBackToHome={onBackToHome} time={time} onGameOver={onGameOver} />}
+      {gameOver && <GameOver onRestart={restart} onBackToHome={onBackToHome} time={time} shachikudo={shachikudo} onGameOver={onGameOver} />}
       <Text style={{ color: '#94a3b8', marginTop: 6, fontSize: 12 }}>ドラッグで社畜くんを移動。弾は自動発射。</Text>
 
       {/* 難易度選択モーダル */}
