@@ -11,7 +11,7 @@ export default function GameOver({ onRestart, onBackToHome, time, shachikudo, on
   onBackToHome: () => void; 
   time: number;
   shachikudo: number;
-  onGameOver: (survivalTime: number) => void;
+  onGameOver: (shachikudo: number) => void;
 }) {
   const [message, setMessage] = useState<string>('');
   const [showSettings, setShowSettings] = useState(false);
@@ -91,7 +91,7 @@ export default function GameOver({ onRestart, onBackToHome, time, shachikudo, on
           ]).start(() => resolve());
         });
 
-        await new Promise(resolve => setTimeout(resolve, 400));
+        await new Promise(resolve => setTimeout(resolve, 1000));
 
         await new Promise<void>((resolve) => {
           Animated.parallel([
@@ -136,7 +136,7 @@ export default function GameOver({ onRestart, onBackToHome, time, shachikudo, on
 
   const handleBackToHome = () => {
     setShowSettings(false);
-    onGameOver(time); // 生存時間を記録
+    onGameOver(shachikudo); // 社畜度を記録
     onBackToHome();
     // ホーム戻り後、新しいプレイ開始時に useEffect が走って最新カテゴリが反映される
   };

@@ -21,12 +21,28 @@ export default function HomeScreen({ onStartGame }: HomeScreenProps) {
     loadLastDifficulty();
   }, []);
 
+  // 画面がフォーカスされた時にハイスコアを再読み込み
+  useEffect(() => {
+    const interval = setInterval(() => {
+      loadHighScores();
+    }, 1000); // 1秒ごとにチェック
+
+    return () => clearInterval(interval);
+  }, []);
+
   const loadHighScores = async () => {
     try {
       const whiteScore = await AsyncStorage.getItem('highscore_white');
       const blackScore = await AsyncStorage.getItem('highscore_black');
       
+      console.log(`ハイスコア読み込み: white=${whiteScore}, black=${blackScore}`);
+      
       setHighScores({
+        [DIFFICULTY_MODES.WHITE_COMPANY]: whiteScore ? parseInt(whiteScore) : 0,
+        [DIFFICULTY_MODES.BLACK_COMPANY]: blackScore ? parseInt(blackScore) : 0,
+      });
+      
+      console.log(`設定されたハイスコア:`, {
         [DIFFICULTY_MODES.WHITE_COMPANY]: whiteScore ? parseInt(whiteScore) : 0,
         [DIFFICULTY_MODES.BLACK_COMPANY]: blackScore ? parseInt(blackScore) : 0,
       });
@@ -84,7 +100,7 @@ export default function HomeScreen({ onStartGame }: HomeScreenProps) {
       {/* タイトル */}
       <View style={styles.titleContainer}>
         <Text style={styles.title}>🏃‍♂️ がんばれ社畜くん！！</Text>
-        <Text style={styles.subtitle}>〜 お仕事から逃げろ〜 💨</Text>
+        <Text style={styles.subtitle}>〜 仕事をこなして成長しよう！！ 💪</Text>
       </View>
 
       {/* 難易度選択 */}
@@ -118,7 +134,7 @@ export default function HomeScreen({ onStartGame }: HomeScreenProps) {
                 </View>
                 <View style={styles.scoreContainer}>
                   <Text style={styles.highScore}>
-                    🏆 最高記録: {highScores[mode].toFixed(1)}秒
+                    🏆 最高記録: {highScores[mode]}点
                   </Text>
                 </View>
               </View>

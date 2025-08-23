@@ -14,15 +14,18 @@ export default function App() {
     setCurrentScreen('game');
   };
 
-  const handleGameOver = async (survivalTime: number) => {
+  const handleGameOver = async (shachikudo: number) => {
     if (selectedDifficulty) {
       try {
         const key = `highscore_${selectedDifficulty === 'whiteCompany' ? 'white' : 'black'}`;
         const currentHigh = await AsyncStorage.getItem(key);
-        const currentHighScore = currentHigh ? parseFloat(currentHigh) : 0;
+        const currentHighScore = currentHigh ? parseInt(currentHigh) : 0;
         
-        if (survivalTime > currentHighScore) {
-          await AsyncStorage.setItem(key, survivalTime.toString());
+        console.log(`ハイスコア保存: 難易度=${selectedDifficulty}, 社畜度=${shachikudo}, 現在の最高=${currentHighScore}`);
+        
+        if (shachikudo > currentHighScore) {
+          await AsyncStorage.setItem(key, shachikudo.toString());
+          console.log(`新しいハイスコアを保存: ${key} = ${shachikudo}`);
         }
       } catch (error) {
         console.log('ハイスコアの保存に失敗しました:', error);

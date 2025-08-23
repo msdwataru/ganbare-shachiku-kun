@@ -27,7 +27,7 @@ interface Item extends EntityBase { kind: ItemKind; ttl?: number }
 
 interface GameProps {
   initialDifficulty: DifficultyMode;
-  onGameOver: (survivalTime: number) => void;
+  onGameOver: (shachikudo: number) => void;
   onBackToHome: () => void;
 }
 
